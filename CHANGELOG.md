@@ -13,6 +13,8 @@
 
 ### Security
 
+
+- Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
 - **Fixed a cross-tenant credential leak in gateway mode.** `getClient()` in
   `src/utils/client.ts` cached the constructed vendor client in a
   module-level `_client` singleton regardless of whether the credentials

@@ -114,7 +114,7 @@
   and the release workflow already has `packages: write`.
 - README documents creating a `read:packages` PAT and setting `NODE_AUTH_TOKEN`
   (Cloudflare) / build-time `GITHUB_TOKEN` (DigitalOcean) before deploying or installing.
-
+- Release images are now signed with cosign keyless signing (Sigstore, GitHub OIDC), by digest. The release workflow pin moves to `WYRE-AI/reusable-workflows@4c8ca03`, and the caller grants `actions: read` where it was missing. See "Verifying the image" in the README.
 ## [1.2.3](https://github.com/wyre-technology/salesbuildr-mcp/compare/v1.2.2...v1.2.3) (2026-04-07)
 
 

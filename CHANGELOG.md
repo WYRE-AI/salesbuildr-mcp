@@ -1,7 +1,20 @@
 ## [Unreleased]
 
+### Added
+
+- **EU SalesBuildr hosts on the base-URL allowlist.** Gateway
+  `X-SalesBuildr-Base-URL` (and the same normalizer used elsewhere) now
+  accepts `https://*.eu1-salesbuildr.com` in addition to
+  `https://*.salesbuildr.com`. A bare host or full https URL works for EU
+  tenants (e.g. `wilroffreitsma.eu1-salesbuildr.com`); a bare single label
+  like `acme` still maps to `https://acme.salesbuildr.com`. Apex hosts and
+  SSRF lookalikes (`eu1-salesbuildr.com.evil.com`,
+  `evileu1-salesbuildr.com`) remain rejected.
+
 ### Security
 
+
+- Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
 - **Fixed a cross-tenant credential leak in gateway mode.** `getClient()` in
   `src/utils/client.ts` cached the constructed vendor client in a
   module-level `_client` singleton regardless of whether the credentials
@@ -35,6 +48,17 @@
 
 ### Added
 
+- **Gateway mode accepts an optional `X-SalesBuildr-Base-URL` header (WYREAI-794).**
+  After `X-Gateway-S2S` verifies, a per-request tenant API base may be supplied
+  as a subdomain (`acme`) or a full `https://acme.salesbuildr.com` /
+  `https://acme.salesbuildr.com/public-api` URL. The host is allowlisted to
+  `*.salesbuildr.com` (https only, no userinfo, port 443 only; the apex is
+  rejected). A missing header leaves the client on the library default
+  (`https://portal.salesbuildr.com/public-api`). A present invalid or blank
+  value returns HTTP 400 and does not fall back to portal. Gateway mode still
+  never reads `SALESBUILDR_BASE_URL` from the environment. The Worker CORS
+  allow-list also includes `X-SalesBuildr-Base-URL`.
+
 - **Interactive quote card via MCP Apps (SEP-1865).** `salesbuildr_quotes_get` results now
   render as an interactive, read-only card in MCP Apps hosts (Claude Desktop/web, and other
   hosts advertising the `io.modelcontextprotocol/ui` extension) — quote title, status,
@@ -63,6 +87,12 @@
     devDependencies); plain `npm run build` and CI are unaffected.
 
 ### Fixed
+
+- **The HTTP transport no longer exits on a malformed request (WYREAI-741).** The request
+  target was parsed against the client-supplied `Host` header, and a value that does not parse
+  (or a target such as `//`) threw inside the request listener before authentication. The
+  target is now parsed against a fixed base, so `Host` is no longer consulted, and a target
+  that still cannot be parsed gets a `400` JSON response while the server keeps running.
 
 - Upgraded `@wyre-technology/node-salesbuildr` to `^1.0.2`, inheriting the SDK's
   single-read HTTP response fix: response bodies are now read exactly once, so failed

@@ -9,7 +9,7 @@
  */
 
 import { createHmac } from "node:crypto";
-import type { Server } from "node:http";
+import { Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { credentialStore } from "../utils/credential-store.js";
 import { KNOWN_PLACEHOLDER_SECRETS, startHttpTransport } from "../index.js";
@@ -116,6 +116,30 @@ afterEach(async () => {
 });
 
 describe("HTTP startup fails closed", () => {
+  it.each([undefined, "env", "gateway"])("starts with AUTH_MODE=%s", async (mode) => {
+    process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
+    if (mode !== undefined) process.env.AUTH_MODE = mode;
+    const { errors } = silenceLogs();
+    vi.spyOn(Server.prototype, "listen").mockImplementationOnce(function (this: Server, ...args) {
+      const onListening = args.at(-1);
+      if (typeof onListening === "function") onListening.call(this);
+      return this;
+    });
+
+    await startHttpTransport();
+    expect(errors).toContainEqual(expect.stringContaining(`Authentication mode: ${mode ?? "env"}`));
+  });
+
+  it.each(["invalid", "basic"])("refuses to start with AUTH_MODE=%j", async (mode) => {
+    process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
+    process.env.AUTH_MODE = mode;
+    const { errors } = silenceLogs();
+    refuseExit();
+
+    await expect(startHttpTransport()).rejects.toThrow("process.exit:1");
+    expect(errors.join("\n")).toContain('Invalid AUTH_MODE: expected "env" or "gateway".');
+  });
+
   it("refuses to start when CONDUIT_S2S_SECRET is unset", async () => {
     const { errors } = silenceLogs();
     refuseExit();
@@ -272,7 +296,7 @@ describe("HTTP /mcp authentication", () => {
 
     const invalid = await postMcp(port, {
       ...credentialHeaders,
-      "x-gateway-s2s": mintS2sHeader("wrong-secret"),
+      "x-gateway-s2s": mintS2sHeader("w".repeat(32)),
     });
     expect(invalid.status).toBe(401);
     const invalidBody = (await invalid.json()) as { error: string };

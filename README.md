@@ -56,6 +56,7 @@ or `MCP_BRAND_*` env vars (`MCP_BRAND_NAME`, `MCP_BRAND_LOGO_URL`,
 Conduit runs `salesbuildr-mcp` as a container sidecar. The Conduit gateway signs
 every `/mcp` request with `X-Gateway-S2S` using the sidecar's own
 `CONDUIT_S2S_SECRET`. This is the supported production path.
+Behind Conduit, CONDUIT_S2S_SECRET is the per-vendor key Conduit issues, not a shared master secret.
 
 ### Self-hosted Node container (supported, with S2S)
 
@@ -74,12 +75,14 @@ Set `CONDUIT_S2S_SECRET` as a Worker secret. The [Worker entry](src/worker.ts)
 requires a valid `X-Gateway-S2S` header signed with that secret on every
 `/mcp` request except OPTIONS preflight. This applies in both `AUTH_MODE=env`
 (the Worker default) and `AUTH_MODE=gateway`. A missing or invalid signature
-returns 401. A missing or placeholder secret returns 503. For local development
-only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret. Placeholders always fail.
+returns 401. A missing secret, a placeholder, or a secret shorter than 32 characters
+returns 503. For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an
+empty secret. Short non-empty secrets and placeholders always fail.
 
 By default, the Worker sends no `Access-Control-Allow-Origin` header. Set
 `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins to allow.
-The Worker echoes a matching origin and adds `Vary: Origin`.
+With this list configured, the Worker adds `Vary: Origin` to every response
+and echoes only matching origins.
 
 The Deploy to Cloudflare button has been removed because the deploy flow
 does not prompt for `CONDUIT_S2S_SECRET`. Manual Worker builds need
@@ -119,9 +122,9 @@ Copy [`.env.example`](.env.example). Stdio and `AUTH_MODE=env` read the SalesBui
 | `MCP_HTTP_HOST` | No | `0.0.0.0` when a real secret is set | Bind address when `CONDUIT_S2S_SECRET` is set. The container image sets `0.0.0.0`. Without a secret, `MCP_ALLOW_INSECURE_DEV=1` binds `127.0.0.1` instead. |
 | `AUTH_MODE` | No | `env` outside the image | `env` or `gateway`. The container image and Compose default to `gateway`. Gateway mode requires `X-SalesBuildr-API-Key` on each `/mcp` request and never falls back to `SALESBUILDR_*`. Optional `X-SalesBuildr-Base-URL` is accepted only after S2S verification, and only for a `https://*.salesbuildr.com` or `https://*.eu1-salesbuildr.com` host. |
 | `CONDUIT_S2S_SECRET` | Yes for HTTP | - | Service-to-service secret. The HTTP server logs an error and exits non-zero when this is empty or a known placeholder. Compose will not start without it. Never commit a real value. Generate one with `openssl rand -hex 32`. |
-| `MCP_ALLOW_INSECURE_DEV` | No | unset | Set to `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses startup. A known placeholder secret is still refused. |
+| `MCP_ALLOW_INSECURE_DEV` | No | unset | Set to `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses startup. In the container image, which sets `MCP_HTTP_HOST=0.0.0.0`, also pass `-e MCP_HTTP_HOST=127.0.0.1`; that loopback address is inside the container. A known placeholder secret is still refused. |
 
-`/health` and `/healthz` stay unauthenticated and do not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
+`/health` and `/healthz` serve the same health check (no credentials required) and do not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 
 ### HTTP authentication
 

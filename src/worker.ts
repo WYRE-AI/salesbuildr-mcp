@@ -9,7 +9,7 @@
  *
  * Every /mcp request except OPTIONS preflight requires X-Gateway-S2S signed
  * with CONDUIT_S2S_SECRET, regardless of AUTH_MODE. For local development only,
- * MCP_ALLOW_INSECURE_DEV=1 permits an empty secret. Placeholders always fail.
+ * MCP_ALLOW_INSECURE_DEV=1 permits an empty secret. Short secrets and placeholders always fail.
  *
  * SalesBuildr credentials are resolved per request according to AUTH_MODE:
  * 1. Gateway header (when AUTH_MODE=gateway):
@@ -53,6 +53,8 @@ export interface Env {
   LOG_LEVEL?: string;
 }
 
+const MIN_S2S_SECRET_LENGTH = 32;
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
@@ -71,14 +73,16 @@ function withCors(res: Response, request: Request, env: Env): Response {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v);
   headers.delete("Access-Control-Allow-Origin");
-  const origin = request.headers.get("Origin");
-  if (
-    origin &&
-    origin !== "*" &&
-    env.CORS_ALLOWED_ORIGINS?.split(",").some((entry) => entry.trim() === origin)
-  ) {
-    headers.set("Access-Control-Allow-Origin", origin);
-    headers.append("Vary", "Origin");
+  const allowedOrigins = env.CORS_ALLOWED_ORIGINS;
+  if (allowedOrigins) {
+    const vary = headers.get("Vary")?.split(",");
+    if (!vary?.some((field) => field.trim().toLowerCase() === "origin")) {
+      headers.append("Vary", "Origin");
+    }
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== "*" && allowedOrigins.split(",").some((entry) => entry.trim() === origin)) {
+      headers.set("Access-Control-Allow-Origin", origin);
+    }
   }
   return new Response(res.body, {
     status: res.status,
@@ -131,6 +135,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   if (url.pathname === "/mcp") {
     const secret = env.CONDUIT_S2S_SECRET?.trim() ?? "";
     if (
+      (secret.length > 0 && secret.length < MIN_S2S_SECRET_LENGTH) ||
       KNOWN_PLACEHOLDER_SECRETS.has(secret.toLowerCase()) ||
       (!secret && env.MCP_ALLOW_INSECURE_DEV !== "1")
     ) {
@@ -146,9 +151,12 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       );
     }
 
-    const isGatewayMode = (env.AUTH_MODE ?? "env") === "gateway";
+    const mode = env.AUTH_MODE || "env";
+    if (mode !== "env" && mode !== "gateway") {
+      return json({ error: 'Invalid AUTH_MODE: expected "env" or "gateway".' }, 400);
+    }
 
-    if (isGatewayMode) {
+    if (mode === "gateway") {
       const apiKey = request.headers.get("x-salesbuildr-api-key")?.trim() || undefined;
       if (!apiKey) {
         return json(

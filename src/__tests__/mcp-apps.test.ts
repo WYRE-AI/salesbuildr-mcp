@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { secret, sign } from "./worker-signing.js";
 import worker from "../worker.js";
 import { handleQuoteTool } from "../domains/quotes.js";
 import { listResources, readResource } from "../resources.js";
@@ -43,10 +44,10 @@ async function mcp(body: unknown): Promise<Response> {
   return worker.fetch(
     new Request("http://worker.local/mcp", {
       method: "POST",
-      headers: MCP_HEADERS,
+      headers: { ...MCP_HEADERS, "X-Gateway-S2S": sign() },
       body: JSON.stringify(body),
     }),
-    {}
+    { CONDUIT_S2S_SECRET: secret }
   );
 }
 

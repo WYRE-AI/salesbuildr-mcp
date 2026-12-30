@@ -23,6 +23,7 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
+import { secret, sign } from "./worker-signing.js";
 import worker, { type Env } from "../worker.js";
 
 interface CapturedConfig {
@@ -61,10 +62,10 @@ async function mcp(
   return worker.fetch(
     new Request("http://worker.local/mcp", {
       method: "POST",
-      headers: { ...MCP_HEADERS, ...headers },
+      headers: { ...MCP_HEADERS, "X-Gateway-S2S": sign(), ...headers },
       body: JSON.stringify(body),
     }),
-    env
+    { CONDUIT_S2S_SECRET: secret, ...env }
   );
 }
 

@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { secret, sign } from "./worker-signing.js";
 import worker, { type Env } from "../worker.js";
 
 const MCP_HEADERS = {
@@ -18,10 +19,10 @@ async function mcp(body: unknown, env: Env = {}, extraHeaders: Record<string, st
   return worker.fetch(
     new Request("http://worker.local/mcp", {
       method: "POST",
-      headers: { ...MCP_HEADERS, ...extraHeaders },
+      headers: { ...MCP_HEADERS, "X-Gateway-S2S": sign(), ...extraHeaders },
       body: JSON.stringify(body),
     }),
-    env
+    { CONDUIT_S2S_SECRET: secret, ...env }
   );
 }
 
@@ -38,7 +39,7 @@ describe("Cloudflare Worker entrypoint", () => {
       {}
     );
     expect(res.status).toBe(204);
-    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 
   it("404s unknown paths", async () => {

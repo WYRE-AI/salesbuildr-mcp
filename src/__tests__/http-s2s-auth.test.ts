@@ -63,6 +63,14 @@ function refuseExit(): void {
   }) as typeof process.exit);
 }
 
+function mockListen() {
+  return vi.spyOn(Server.prototype, "listen").mockImplementationOnce(function (this: Server, ...args) {
+    const onListening = args.at(-1);
+    if (typeof onListening === "function") onListening.call(this);
+    return this;
+  });
+}
+
 async function listen(): Promise<{ server: Server; port: number; address: string }> {
   const server = await startHttpTransport();
   servers.push(server);
@@ -120,11 +128,7 @@ describe("HTTP startup fails closed", () => {
     process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
     if (mode !== undefined) process.env.AUTH_MODE = mode;
     const { errors } = silenceLogs();
-    vi.spyOn(Server.prototype, "listen").mockImplementationOnce(function (this: Server, ...args) {
-      const onListening = args.at(-1);
-      if (typeof onListening === "function") onListening.call(this);
-      return this;
-    });
+    mockListen();
 
     await startHttpTransport();
     expect(errors).toContainEqual(expect.stringContaining(`Authentication mode: ${mode ?? "env"}`));
@@ -194,6 +198,31 @@ describe("HTTP startup fails closed", () => {
     expect(logged).toContain("known placeholder");
     expect(logged).not.toContain("Your-S2S-Secret");
     expect(logged).not.toContain("your-s2s-secret");
+  });
+
+  it.each([undefined, "1"])(
+    "refuses a 31-character secret after trimming with MCP_ALLOW_INSECURE_DEV=%s",
+    async (flag) => {
+      const secret = "x".repeat(31);
+      process.env.CONDUIT_S2S_SECRET = flag ? `  ${secret}  ` : secret;
+      if (flag) process.env.MCP_ALLOW_INSECURE_DEV = flag;
+      const { errors } = silenceLogs();
+      refuseExit();
+
+      await expect(startHttpTransport()).rejects.toThrow("process.exit:1");
+      const logged = errors.join("\n");
+      expect(logged).toContain("CONDUIT_S2S_SECRET is shorter than 32 characters");
+      expect(logged).not.toContain(secret);
+    }
+  );
+
+  it("starts with a 32-character secret", async () => {
+    process.env.CONDUIT_S2S_SECRET = "x".repeat(32);
+    silenceLogs();
+
+    const listenSpy = mockListen();
+    await startHttpTransport();
+    expect(listenSpy).toHaveBeenCalledOnce();
   });
 
   it("starts on 127.0.0.1 with a warning when MCP_ALLOW_INSECURE_DEV=1", async () => {

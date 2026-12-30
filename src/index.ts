@@ -36,28 +36,13 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpServer } from "./mcp-server.js";
 import { credentialStore } from "./utils/credential-store.js";
-import { verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
+import { KNOWN_PLACEHOLDER_SECRETS, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 import {
   InvalidSalesbuildrBaseUrlError,
   optionalSalesbuildrApiBase,
 } from "./utils/base-url.js";
 
-/**
- * Public example values. A copied placeholder must not verify as a real
- * secret, and it is not bypassed by MCP_ALLOW_INSECURE_DEV.
- */
-export const KNOWN_PLACEHOLDER_SECRETS = new Set([
-  "replace-with-a-real-secret",
-  "your-s2s-secret",
-  "your-secret",
-  "changeme",
-  "change-me",
-  "placeholder",
-  "secret",
-  "example",
-  "replace-me",
-  "s2s-secret",
-]);
+export { KNOWN_PLACEHOLDER_SECRETS };
 
 const MISSING_S2S_SECRET_ERROR =
   "Refusing to start HTTP server: CONDUIT_S2S_SECRET is empty. " +
